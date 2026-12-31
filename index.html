@@ -3,11 +3,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#08030a">
 <title>для тебя</title>
-<meta name="claude:search" content="Анимированный цветок из букв «я тебя люблю» с надписью «для тебя»: растёт, раскрывается, вращается и рассыпается по кругу. Под ним окно с бегущим кодом.">
+<meta name="claude:search" content="Анимированный цветок из букв «я тебя люблю» с надписью «для тебя»: раскрывается, вращается и рассыпается по кругу. Под ним окно с бегущим кодом.">
 <link href="https://fonts.googleapis.com/css2?family=Marck+Script&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#08030a;color:#fff;font-family:ui-monospace,Menlo,Consolas,monospace;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template:"title" auto "stage" minmax(0,1fr) "code" auto/minmax(0,1fr);justify-items:center;padding:18px 10px 16px}
+body{background:#030104;color:#fff;font-family:ui-monospace,Menlo,Consolas,monospace;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template:"title" auto "stage" minmax(0,1fr) "code" auto/minmax(0,1fr);justify-items:center;padding:18px 10px 16px}
 canvas{position:fixed;inset:0;width:100%;height:100%}
 #title{grid-area:title;position:relative;padding:0 .3em;font:400 clamp(46px,14vw,64px)/1.25 "Marck Script","Segoe Script",cursive;color:#ffe3ee;text-shadow:0 0 26px rgba(255,86,160,.55);animation:write 2.4s .3s cubic-bezier(.45,.05,.4,1) backwards}
 @keyframes write{from{clip-path:inset(-30% 100% -30% 0)}to{clip-path:inset(-30% -10% -30% 0)}}
@@ -34,11 +34,11 @@ body{grid-template:"stage title" 1fr "stage code" 1fr/minmax(0,1.35fr) minmax(0,
 /* Настройки: меняйте здесь */
 const TITLE="для тебя", WORD="я тебя люблю ";
 const GROW_TIME=2.2,BLOOM_AT=1.7,BLOOM_TIME=4.6,DISSOLVE_AT=13,DISSOLVE_TIME=4,LOOP_TIME=17.3,SPIN=.22;
-const LAYERS=[{count:8,length:1,width:.27,tilt:1.18,curl:.42},{count:8,length:.8,width:.23,tilt:.98,curl:.34},{count:6,length:.56,width:.2,tilt:.8,curl:.24}];
-const STAMENS=34,COLS=84,ROWS=64,ASPECT=1.65,SCALE=41,HEAD_ROW=27,PITCH=.74,SHADES=28,U=60,V=38;
+const LAYERS=[{count:6,length:1,width:.34,tilt:1.32,curl:.15},{count:5,length:.76,width:.28,tilt:.98,curl:.05},{count:4,length:.54,width:.22,tilt:.66,curl:-.1},{count:3,length:.34,width:.16,tilt:.3,curl:-.15}];
+const STAMENS=18,COLS=96,ROWS=68,ASPECT=1.65,SCALE=44,HEAD_ROW=35,PITCH=.68,SHADES=28,U=60,V=38;
 const PINK=0,GREEN=1,GOLD=2;
 const PALETTES=[
-[[0,62,6,48],[.3,158,16,98],[.6,246,66,148],[.82,255,146,192],[1,255,228,238]],
+[[0,40,0,20],[.28,125,0,62],[.55,236,16,118],[.74,255,88,166],[.88,255,184,218],[1,255,255,255]],
 [[0,8,38,32],[.5,34,112,78],[1,164,222,150]],
 [[0,120,44,30],[.5,255,168,58],[1,255,242,188]]];
 const depthBuf=new Float32Array(COLS*ROWS),shadeBuf=new Float32Array(COLS*ROWS),colorBuf=new Uint8Array(COLS*ROWS),partBuf=new Int16Array(COLS*ROWS);
@@ -58,7 +58,7 @@ function buildPetal(L,open){
  for(let ui=0;ui<=U;ui++){
   const u=ui*du,a=mix(.62-1.05*u,L.tilt+L.curl*u,open);
   if(ui>0){r+=Math.sin(a)*L.length*du;z+=Math.cos(a)*L.length*du}
-  const half=L.width*Math.pow(Math.sin(Math.PI*Math.pow(u,1.45))+1e-6,.8),cup=mix(.55,.34,open)*half;
+  const half=L.width*1.35*Math.pow(u,.6)*Math.sqrt(Math.max(0,1-Math.pow(u,5)))+.012,cup=mix(.6,.62,open)*half;
   for(let vi=0;vi<=V;vi++){
    const v=vi/V*2-1,lift=cup*v*v,k=(ui*ROW+vi)*3;
    pos[k]=r-Math.cos(a)*lift;pos[k+1]=v*half;pos[k+2]=z+Math.sin(a)*lift;
@@ -96,10 +96,7 @@ function renderLeaf(side,row,length,grow,part){
 const LIGHT=[-.46,.62,.63];
 function renderFlower(t){
  depthBuf.fill(-Infinity);partBuf.fill(0);
- const head=mix(ROWS+6,HEAD_ROW,ease(t/GROW_TIME)),bloom=ease((t-BLOOM_AT)/BLOOM_TIME);
- renderStem(head);
- renderLeaf(-1,58,25,ease((t-1.3)/2.2),902);
- renderLeaf(1,53,23,ease((t-1.8)/2.2),903);
+ const head=HEAD_ROW,bloom=ease((t-BLOOM_AT)/BLOOM_TIME);
  const late=Math.max(0,t-DISSOLVE_AT),yaw=SPIN*(Math.min(t,DISSOLVE_AT)+.6*(1-Math.exp(-late/.6)));
  const pitch=mix(1.25,PITCH,bloom),cp=Math.cos(pitch),sp=Math.sin(pitch);
  const scale=SCALE*mix(.42,1,ease((t-.6)/(BLOOM_AT+BLOOM_TIME-1.4)));
@@ -115,7 +112,9 @@ function renderFlower(t){
     const back=vz<0;if(back){vx=-vx;vy=-vy;vz=-vz}
     const u=Math.floor(n/ROW)/U,v=Math.abs(n%ROW/V*2-1);
     const diffuse=Math.max(0,vx*LIGHT[0]+vy*LIGHT[1]+vz*LIGHT[2]);
-    let shade=.12+.55*diffuse+.42*u*u-Math.pow(1-u,1.6)*.62+(v<.09?.1*(1-u)+.03:0)+tone;
+    const rim=(v>.84&&u>.3)||u>.92;
+    let shade=.14+.44*diffuse+.3*u*u-Math.pow(1-u,1.2)*.5+.46*u*Math.pow(Math.max(0,Math.cos(phi+2.4)),2)+tone;
+    if(rim)shade+=.24;else shade-=.12*v*v;
     if(back)shade=shade*.7-.02;
     plot(COLS/2+X*scale,head-(Y*cp+Z*sp)*scale/ASPECT,Z*cp-Y*sp,clamp(shade,.03,1),PINK,part);
    }
@@ -137,7 +136,7 @@ function shadowAt(cell,x,y){
  if(x>0)look(cell-1,1);if(x<COLS-1)look(cell+1,1);
  if(y>0)look(cell-COLS,1);if(y<ROWS-1)look(cell+COLS,1);
  if(x>1)look(cell-2,.4);if(x<COLS-2)look(cell+2,.4);
- return hits?Math.max(.3,.62-.12*hits):1;
+ return hits?Math.max(.12,.45-.12*hits):1;
 }
 const stage=document.getElementById("stage"),canvas=document.getElementById("c"),ctx=canvas.getContext("2d");
 const LETTERS=[...WORD].map(c=>c===" "?"·":c);
@@ -157,7 +156,7 @@ function buildAtlas(){
    const k=s/(SHADES-1),glow=p===GREEN?0:p===GOLD?k:clamp((k-.5)*2);
    g.fillStyle=tint(stops,k);
    g.shadowColor=p===GOLD?`rgba(255,170,60,${.7*glow})`:`rgba(255,70,160,${.6*glow})`;
-   g.shadowBlur=glow?cellH*.55:0;
+   g.shadowBlur=glow?cellH*.8:0;
    LETTERS.forEach((c,i)=>g.fillText(c,(p*LETTERS.length+i+.5)*tile,(s+.5)*tile));
   }
  });
@@ -168,11 +167,11 @@ function resize(){
  dpr=Math.min(window.devicePixelRatio||1,2.5);
  canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);
  cellW=cell*dpr;cellH=cellW*ASPECT;
- originX=(box.left+box.width/2)*dpr-COLS*cellW/2;originY=box.bottom*dpr-ROWS*cellH;
+ originX=(box.left+box.width/2)*dpr-COLS*cellW/2;originY=(box.top+box.height/2)*dpr-ROWS*cellH/2;
  buildAtlas();
 }
 function drawSky(clock,head,bloom,fade){
- const w=canvas.width,h=canvas.height,x=originX+COLS*cellW/2,y=originY+(head-6)*cellH;
+ const w=canvas.width,h=canvas.height,x=originX+COLS*cellW/2,y=originY+head*cellH;
  const power=(.1+.24*bloom)*fade*(1+.08*Math.sin(clock*1.3));
  const g=ctx.createRadialGradient(x,y,0,x,y,COLS*cellW*.85);
  g.addColorStop(0,`rgba(214,38,128,${power})`);g.addColorStop(.45,`rgba(128,24,104,${power*.42})`);g.addColorStop(1,"rgba(60,10,70,0)");
@@ -201,13 +200,13 @@ function draw(t,clock){
  const{head,bloom}=renderFlower(t),dis=clamp((t-DISSOLVE_AT)/DISSOLVE_TIME);
  ctx.clearRect(0,0,canvas.width,canvas.height);
  drawSky(clock,head,bloom,1-ease(dis));fireflies(clock);
- const sway=Math.sin(clock*.9)*1.1+Math.sin(clock*.53+1)*.7,shine=(t-BLOOM_AT-BLOOM_TIME)/2.6*190-20;
+ const sway=Math.sin(clock*.9)*.5,shine=(t-BLOOM_AT-BLOOM_TIME)/2.6*190-20;
  for(let y=0;y<ROWS;y++){
   const bend=sway*Math.pow(1-y/ROWS,1.4);
   for(let x=0;x<COLS;x++){
    const cell=y*COLS+x;if(!partBuf[cell])continue;
    let px=x+.5+bend,py=y+.5,size=1,alpha=1;
-   const d=x+y*ASPECT-shine,shade=shadeBuf[cell]*shadowAt(cell,x,y)+.24*Math.exp(-d*d/60);
+   const d=x+y*ASPECT-shine,shade=shadeBuf[cell]*shadowAt(cell,x,y)+.3*Math.exp(-d*d/90);
    if(dis>0){
     const h1=hash(cell+1),h2=hash(cell+7919),p=clamp((dis-(.3*h1+.15*(1-x/COLS)+.15*(y/ROWS)))/.4);
     if(p>=1)continue;
@@ -235,7 +234,6 @@ def petal(layer, i, u, v, bloom):
 def render(screen, t):
     bloom = ease((t - ${BLOOM_AT}) / ${BLOOM_TIME})
     zbuf = screen.fill(-math.inf)
-    stem(screen, grow=ease(t / ${GROW_TIME}))
     for layer, (k, _) in enumerate(LAYERS):
         for i in range(k):
             for u, v in grid(${U}, ${V}):
