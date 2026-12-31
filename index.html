@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08030a">
+<title>для тебя</title>
+<meta name="claude:search" content="Анимированный цветок из букв «я тебя люблю» с надписью «для тебя»: растёт, раскрывается, вращается и рассыпается по кругу. Под ним окно с бегущим кодом.">
+<link href="https://fonts.googleapis.com/css2?family=Marck+Script&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#08030a;color:#fff;font-family:ui-monospace,Menlo,Consolas,monospace;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template:"title" auto "stage" minmax(0,1fr) "code" auto/minmax(0,1fr);justify-items:center;padding:18px 10px 16px}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title{grid-area:title;position:relative;padding:0 .3em;font:400 clamp(46px,14vw,64px)/1.25 "Marck Script","Segoe Script",cursive;color:#ffe3ee;text-shadow:0 0 26px rgba(255,86,160,.55);animation:write 2.4s .3s cubic-bezier(.45,.05,.4,1) backwards}
+@keyframes write{from{clip-path:inset(-30% 100% -30% 0)}to{clip-path:inset(-30% -10% -30% 0)}}
+#stage{grid-area:stage;width:100%;height:100%}
+.win{grid-area:code;position:relative;width:100%;max-width:420px;background:#15111a;border-radius:12px;border:1px solid #33242f;overflow:hidden;font-size:10.5px;line-height:1.45}
+.head{background:#1d1722;padding:8px 12px;display:flex;align-items:center;gap:6px;color:#b9aab5;font-size:11px;border-bottom:1px solid #33242f}
+.head i{width:9px;height:9px;border-radius:50%;background:#ff5f56}.head i:nth-child(2){background:#ffbd2e}.head i:nth-child(3){background:#27c93f}
+.head span{margin:0 auto;padding-right:39px}
+#codeBox{height:calc(7 * 1.45em + 20px);padding:10px 12px;color:#b9aab5;white-space:pre;overflow:hidden}
+.ln{color:#4b5263;margin-right:10px}.kw{color:#c678dd}.num{color:#d19a66}.str{color:#98c379}
+@media (min-width:900px),(orientation:landscape) and (max-height:520px){
+body{grid-template:"stage title" 1fr "stage code" 1fr/minmax(0,1.35fr) minmax(0,1fr);justify-items:start;column-gap:24px;padding:16px max(24px,calc((100vw - 1240px)/2)) 0}
+#title{align-self:end;font-size:clamp(56px,8.5vw,116px);line-height:1.15;padding:0 .15em;margin-left:-.15em}
+.win{align-self:start;margin-top:28px}}
+@media (max-height:520px){.win{display:none}#title{grid-row:1/-1;align-self:center}}
+@media (prefers-reduced-motion:reduce){#title{animation:none}}
+</style></head>
+<body>
+<canvas id="c" role="img" aria-label="Розовый цветок из букв «я тебя люблю»"></canvas>
+<h1 id="title">для тебя</h1><div id="stage"></div>
+<div class="win" aria-hidden="true"><div class="head"><i></i><i></i><i></i><span>bloom.py — main()</span></div><div id="codeBox"></div></div>
+<script>
+"use strict";
+/* Настройки: меняйте здесь */
+const TITLE="для тебя", WORD="я тебя люблю ";
+const GROW_TIME=2.2,BLOOM_AT=1.7,BLOOM_TIME=4.6,DISSOLVE_AT=13,DISSOLVE_TIME=4,LOOP_TIME=17.3,SPIN=.22;
+const LAYERS=[{count:8,length:1,width:.27,tilt:1.18,curl:.42},{count:8,length:.8,width:.23,tilt:.98,curl:.34},{count:6,length:.56,width:.2,tilt:.8,curl:.24}];
+const STAMENS=34,COLS=84,ROWS=64,ASPECT=1.65,SCALE=41,HEAD_ROW=27,PITCH=.74,SHADES=28,U=60,V=38;
+const PINK=0,GREEN=1,GOLD=2;
+const PALETTES=[
+[[0,62,6,48],[.3,158,16,98],[.6,246,66,148],[.82,255,146,192],[1,255,228,238]],
+[[0,8,38,32],[.5,34,112,78],[1,164,222,150]],
+[[0,120,44,30],[.5,255,168,58],[1,255,242,188]]];
+const depthBuf=new Float32Array(COLS*ROWS),shadeBuf=new Float32Array(COLS*ROWS),colorBuf=new Uint8Array(COLS*ROWS),partBuf=new Int16Array(COLS*ROWS);
+const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
+const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+const mix=(a,b,k)=>a+(b-a)*k;
+const hash=n=>{const s=Math.sin(n*12.9898)*43758.5453;return s-Math.floor(s)};
+function plot(x,y,depth,shade,color,part){
+ x=Math.floor(x);y=Math.floor(y);
+ if(x<0||x>=COLS||y<0||y>=ROWS)return;
+ const c=y*COLS+x;if(depth<=depthBuf[c])return;
+ depthBuf[c]=depth;shadeBuf[c]=shade;colorBuf[c]=color;partBuf[c]=part;
+}
+const ROW=V+1,GRID=(U+1)*ROW,pos=new Float32Array(GRID*3),nrm=new Float32Array(GRID*3);
+function buildPetal(L,open){
+ const du=1/U;let r=.03,z=0;
+ for(let ui=0;ui<=U;ui++){
+  const u=ui*du,a=mix(.62-1.05*u,L.tilt+L.curl*u,open);
+  if(ui>0){r+=Math.sin(a)*L.length*du;z+=Math.cos(a)*L.length*du}
+  const half=L.width*Math.pow(Math.sin(Math.PI*Math.pow(u,1.45))+1e-6,.8),cup=mix(.55,.34,open)*half;
+  for(let vi=0;vi<=V;vi++){
+   const v=vi/V*2-1,lift=cup*v*v,k=(ui*ROW+vi)*3;
+   pos[k]=r-Math.cos(a)*lift;pos[k+1]=v*half;pos[k+2]=z+Math.sin(a)*lift;
+  }
+ }
+ for(let ui=0;ui<=U;ui++){
+  const uc=clamp(ui,1,U-1);
+  for(let vi=0;vi<=V;vi++){
+   const a=((uc-1)*ROW+vi)*3,b=((uc+1)*ROW+vi)*3,c=(uc*ROW+Math.max(vi-1,0))*3,d=(uc*ROW+Math.min(vi+1,V))*3;
+   const ax=pos[b]-pos[a],ay=pos[b+1]-pos[a+1],az=pos[b+2]-pos[a+2];
+   const bx=pos[d]-pos[c],by=pos[d+1]-pos[c+1],bz=pos[d+2]-pos[c+2];
+   const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,len=Math.hypot(nx,ny,nz)||1,k=(ui*ROW+vi)*3;
+   nrm[k]=nx/len;nrm[k+1]=ny/len;nrm[k+2]=nz/len;
+  }
+ }
+}
+const stemX=y=>COLS/2+Math.sin((y-HEAD_ROW)/(ROWS-HEAD_ROW)*Math.PI)*2.6;
+function renderStem(head){
+ for(let y=Math.floor(head);y<ROWS;y++){const x0=stemX(y);
+  for(let d=-1.5;d<=1.5;d+=.5)plot(x0+d,y,-50,.62-.26*d,GREEN,901)}
+}
+function renderLeaf(side,row,length,grow,part){
+ if(grow<=0)return;
+ const L=length*grow,W=5.2*grow,x0=stemX(row);
+ for(let ui=0;ui<=70;ui++){
+  const u=ui/70,cx=x0+side*L*u,cy=row*ASPECT-L*(.95*u-.62*u*u),slope=.95-1.24*u,len=Math.hypot(1,slope);
+  const half=W*Math.pow(Math.sin(Math.PI*Math.pow(u,.8))+1e-6,.9);
+  for(let vi=-14;vi<=14;vi++){
+   const v=vi/14,x=cx+side*(slope/len)*v*half,y=(cy+v*half/len)/ASPECT;
+   const vein=Math.sin((u*9-Math.abs(v)*1.6)*Math.PI)>.55?.12:0,rib=Math.abs(v)<.13?.3:0;
+   plot(x,y,-40+u,clamp((v<0?.56:.3)+vein+rib+.14*u,.05,1),GREEN,part);
+  }
+ }
+}
+const LIGHT=[-.46,.62,.63];
+function renderFlower(t){
+ depthBuf.fill(-Infinity);partBuf.fill(0);
+ const head=mix(ROWS+6,HEAD_ROW,ease(t/GROW_TIME)),bloom=ease((t-BLOOM_AT)/BLOOM_TIME);
+ renderStem(head);
+ renderLeaf(-1,58,25,ease((t-1.3)/2.2),902);
+ renderLeaf(1,53,23,ease((t-1.8)/2.2),903);
+ const late=Math.max(0,t-DISSOLVE_AT),yaw=SPIN*(Math.min(t,DISSOLVE_AT)+.6*(1-Math.exp(-late/.6)));
+ const pitch=mix(1.25,PITCH,bloom),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const scale=SCALE*mix(.42,1,ease((t-.6)/(BLOOM_AT+BLOOM_TIME-1.4)));
+ LAYERS.forEach((layer,l)=>{
+  buildPetal(layer,ease((t-BLOOM_AT-l*.45)/(BLOOM_TIME-.9)));
+  for(let i=0;i<layer.count;i++){
+   const phi=2*Math.PI*(i+l%2/2)/layer.count+l*.12+yaw,c=Math.cos(phi),s=Math.sin(phi);
+   const part=l*20+i+1,tone=(hash(part)-.5)*.1;
+   for(let n=0;n<GRID;n++){
+    const k=n*3,X=pos[k]*c-pos[k+1]*s,Y=pos[k]*s+pos[k+1]*c,Z=pos[k+2];
+    const NY=nrm[k]*s+nrm[k+1]*c,NZ=nrm[k+2];
+    let vx=nrm[k]*c-nrm[k+1]*s,vy=NY*cp+NZ*sp,vz=NZ*cp-NY*sp;
+    const back=vz<0;if(back){vx=-vx;vy=-vy;vz=-vz}
+    const u=Math.floor(n/ROW)/U,v=Math.abs(n%ROW/V*2-1);
+    const diffuse=Math.max(0,vx*LIGHT[0]+vy*LIGHT[1]+vz*LIGHT[2]);
+    let shade=.12+.55*diffuse+.42*u*u-Math.pow(1-u,1.6)*.62+(v<.09?.1*(1-u)+.03:0)+tone;
+    if(back)shade=shade*.7-.02;
+    plot(COLS/2+X*scale,head-(Y*cp+Z*sp)*scale/ASPECT,Z*cp-Y*sp,clamp(shade,.03,1),PINK,part);
+   }
+  }
+ });
+ const gold=ease((t-BLOOM_AT-1.2)/2.4);
+ if(gold>0)for(let i=0;i<STAMENS;i++){
+  const k=Math.sqrt((i+.5)/STAMENS),phi=i*2.39996+yaw;
+  for(let j=0;j<=10;j++){
+   const h=j/10,r=k*(.05+.13*h*gold),Z=(.06+(.23-.07*k*k)*h)*gold,X=r*Math.cos(phi),Y=r*Math.sin(phi);
+   plot(COLS/2+X*scale,head-(Y*cp+Z*sp)*scale/ASPECT,Z*cp-Y*sp+.05,j===10?.72+.28*hash(i+3):.12+.3*h,GOLD,900);
+  }
+ }
+ return{head,bloom};
+}
+function shadowAt(cell,x,y){
+ let hits=0;const part=partBuf[cell],depth=depthBuf[cell]+.015;
+ const look=(n,w)=>{if(partBuf[n]!==part&&depthBuf[n]>depth)hits+=w};
+ if(x>0)look(cell-1,1);if(x<COLS-1)look(cell+1,1);
+ if(y>0)look(cell-COLS,1);if(y<ROWS-1)look(cell+COLS,1);
+ if(x>1)look(cell-2,.4);if(x<COLS-2)look(cell+2,.4);
+ return hits?Math.max(.3,.62-.12*hits):1;
+}
+const stage=document.getElementById("stage"),canvas=document.getElementById("c"),ctx=canvas.getContext("2d");
+const LETTERS=[...WORD].map(c=>c===" "?"·":c);
+let dpr=1,cellW=0,cellH=0,originX=0,originY=0,atlas=null,tile=0;
+function tint(stops,k){
+ let i=1;while(i<stops.length-1&&k>stops[i][0])i++;
+ const a=stops[i-1],b=stops[i],m=(k-a[0])/(b[0]-a[0]);
+ return`rgb(${[1,2,3].map(j=>Math.round(mix(a[j],b[j],m))).join(",")})`;
+}
+function buildAtlas(){
+ tile=Math.ceil(cellH*2.2);atlas=document.createElement("canvas");
+ atlas.width=tile*LETTERS.length*PALETTES.length;atlas.height=tile*SHADES;
+ const g=atlas.getContext("2d");
+ g.font=`bold ${cellH*.98}px ui-monospace,Menlo,Consolas,monospace`;g.textAlign="center";g.textBaseline="middle";
+ PALETTES.forEach((stops,p)=>{
+  for(let s=0;s<SHADES;s++){
+   const k=s/(SHADES-1),glow=p===GREEN?0:p===GOLD?k:clamp((k-.5)*2);
+   g.fillStyle=tint(stops,k);
+   g.shadowColor=p===GOLD?`rgba(255,170,60,${.7*glow})`:`rgba(255,70,160,${.6*glow})`;
+   g.shadowBlur=glow?cellH*.55:0;
+   LETTERS.forEach((c,i)=>g.fillText(c,(p*LETTERS.length+i+.5)*tile,(s+.5)*tile));
+  }
+ });
+}
+function resize(){
+ const box=stage.getBoundingClientRect(),cell=Math.min(box.width/COLS,box.height/(ROWS*ASPECT),11);
+ if(cell<=0)return;
+ dpr=Math.min(window.devicePixelRatio||1,2.5);
+ canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);
+ cellW=cell*dpr;cellH=cellW*ASPECT;
+ originX=(box.left+box.width/2)*dpr-COLS*cellW/2;originY=box.bottom*dpr-ROWS*cellH;
+ buildAtlas();
+}
+function drawSky(clock,head,bloom,fade){
+ const w=canvas.width,h=canvas.height,x=originX+COLS*cellW/2,y=originY+(head-6)*cellH;
+ const power=(.1+.24*bloom)*fade*(1+.08*Math.sin(clock*1.3));
+ const g=ctx.createRadialGradient(x,y,0,x,y,COLS*cellW*.85);
+ g.addColorStop(0,`rgba(214,38,128,${power})`);g.addColorStop(.45,`rgba(128,24,104,${power*.42})`);g.addColorStop(1,"rgba(60,10,70,0)");
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ ctx.fillStyle="#ffdcec";
+ for(let i=0;i<110;i++){
+  ctx.globalAlpha=.12+.5*hash(i+200)*(.5+.5*Math.sin(clock*(.5+hash(i+400))+i));
+  ctx.beginPath();ctx.arc(hash(i+1)*w,hash(i+100)*h,(.6+1.1*Math.pow(hash(i+300),3))*dpr,0,7);ctx.fill();
+ }
+ ctx.globalAlpha=1;
+}
+function stamp(color,letter,shade,x,y,size=1){
+ const s=Math.round(clamp(shade)*(SHADES-1)),d=tile*size;
+ ctx.drawImage(atlas,(color*LETTERS.length+letter)*tile,s*tile,tile,tile,x-d/2,y-d/2,d,d);
+}
+function fireflies(clock){
+ for(let i=0;i<22;i++){
+  const life=(clock*(.035+.035*hash(i+50))+hash(i+60))%1;
+  ctx.globalAlpha=Math.sin(life*Math.PI)*.55;
+  stamp(i%4?PINK:GOLD,Math.floor(hash(i+70)*LETTERS.length),.7,hash(i+80)*canvas.width+Math.sin(clock*.6+i*2)*cellW*4,canvas.height*(1.02-life*1.04),.8+.7*hash(i+90));
+ }
+ ctx.globalAlpha=1;
+}
+function draw(t,clock){
+ if(!atlas)return;
+ const{head,bloom}=renderFlower(t),dis=clamp((t-DISSOLVE_AT)/DISSOLVE_TIME);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ drawSky(clock,head,bloom,1-ease(dis));fireflies(clock);
+ const sway=Math.sin(clock*.9)*1.1+Math.sin(clock*.53+1)*.7,shine=(t-BLOOM_AT-BLOOM_TIME)/2.6*190-20;
+ for(let y=0;y<ROWS;y++){
+  const bend=sway*Math.pow(1-y/ROWS,1.4);
+  for(let x=0;x<COLS;x++){
+   const cell=y*COLS+x;if(!partBuf[cell])continue;
+   let px=x+.5+bend,py=y+.5,size=1,alpha=1;
+   const d=x+y*ASPECT-shine,shade=shadeBuf[cell]*shadowAt(cell,x,y)+.24*Math.exp(-d*d/60);
+   if(dis>0){
+    const h1=hash(cell+1),h2=hash(cell+7919),p=clamp((dis-(.3*h1+.15*(1-x/COLS)+.15*(y/ROWS)))/.4);
+    if(p>=1)continue;
+    px+=p*p*(12+40*h2);py+=Math.sin(p*6+h1*6)*p*2.2-p*p*(4+18*h1);size=1+p*.5*h2;alpha=1-p*p;
+   }
+   ctx.globalAlpha=alpha;
+   stamp(colorBuf[cell],(x+y*3)%LETTERS.length,shade,originX+px*cellW,originY+py*cellH,size);
+  }
+ }
+ ctx.globalAlpha=1;
+}
+const CODE=`import math
+from screen import Screen, dissolve, ease, mix
+
+WORD = "${WORD}"
+
+def petal(layer, i, u, v, bloom):
+    k, length = LAYERS[layer]
+    phi = 2 * math.pi * (i + layer % 2 / 2) / k
+    tilt = mix(0.62, 1.18 - layer * 0.2, bloom)
+    a = tilt + curl(layer, bloom) * u
+    width = math.sin(math.pi * u ** 1.45) ** 0.8
+    return rotate(phi, along(u * length, a), v * width)
+
+def render(screen, t):
+    bloom = ease((t - ${BLOOM_AT}) / ${BLOOM_TIME})
+    zbuf = screen.fill(-math.inf)
+    stem(screen, grow=ease(t / ${GROW_TIME}))
+    for layer, (k, _) in enumerate(LAYERS):
+        for i in range(k):
+            for u, v in grid(${U}, ${V}):
+                p, n = petal(layer, i, u, v, bloom)
+                x, y, depth = project(p, yaw=t * ${SPIN})
+                if depth > zbuf[y][x]:
+                    zbuf[y][x] = depth
+                    ch = WORD[(x + y * 3) % len(WORD)]
+                    screen.put(x, y, ch, shade(n, u))
+
+def main():
+    screen = Screen(title="${TITLE}")
+    while screen.open:
+        t = screen.time % ${LOOP_TIME}
+        render(screen, t)
+        if t > ${DISSOLVE_AT}:
+            dissolve(screen, t)
+
+main()`;
+const lines=CODE.split("\n").map((l,i)=>`<span class="ln">${String(i+1).padStart(2)}</span>`+l.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/("[^"]*")|\b(def|return|for|in|if|while|import|from)\b|\b(\d+(?:\.\d+)?)\b/g,(m,s,k)=>`<span class="${s?"str":k?"kw":"num"}">${m}</span>`));
+const codeBox=document.getElementById("codeBox");let shown=-1;
+function scrollCode(t){
+ const f=Math.floor(t/LOOP_TIME*(lines.length-6));
+ if(f===shown)return;shown=f;codeBox.innerHTML=lines.slice(f,f+7).join("\n");
+}
+const calm=matchMedia("(prefers-reduced-motion: reduce)");
+let startTime=performance.now(),frameId=0;
+function show(t,clock=t){draw(t,clock);scrollCode(t)}
+function frame(now){const c=Math.max(0,now-startTime)/1000;show(c%LOOP_TIME,c);frameId=requestAnimationFrame(frame)}
+function start(){cancelAnimationFrame(frameId);if(calm.matches)return show(11);startTime=performance.now();frameId=requestAnimationFrame(frame)}
+function refit(){resize();if(calm.matches)show(11)}
+new ResizeObserver(refit).observe(stage);
+addEventListener("resize",refit);calm.addEventListener("change",start);
+resize();start();
+</script></body></html>
